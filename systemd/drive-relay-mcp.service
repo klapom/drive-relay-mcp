@@ -1,0 +1,23 @@
+[Unit]
+Description=drive-relay-mcp — local-file to OneDrive upload bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/admin/projects/drive-relay-mcp
+EnvironmentFile=/home/admin/projects/drive-relay-mcp/.env
+ExecStart=/usr/bin/node --env-file=.env dist/http_server.js
+Restart=always
+RestartSec=5
+
+# Sandboxing: this service only ever needs to read persona upload
+# directories and read/write its own MSAL token cache — everything else on
+# the host filesystem is off-limits.
+ProtectSystem=strict
+ReadWritePaths=/home/admin/hermes-shared-uploads /home/admin/.drive-relay-mcp
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
