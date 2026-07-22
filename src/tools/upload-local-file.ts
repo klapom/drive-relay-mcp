@@ -23,6 +23,17 @@ export interface UploadLocalFileParams {
   idempotency_key?: string;
   keep_source?: boolean;
   graph_user_id?: string;
+  /**
+   * Which persona's shared-uploads subdirectory to read from. Only honored
+   * for the operator identity (`__operator__`, the legacy AUTH_TOKEN
+   * bearer) — a regular persona always reads its own directory regardless
+   * of what it passes here, so this can never be used to reach across
+   * personas. The operator identity has no directory of its own (it is not
+   * a persona), so without an explicit target it cannot resolve one at
+   * all — this mirrors ms-mcp's `user_id` override pattern for its
+   * operator/god-mode identity.
+   */
+  target_persona_key?: string;
 }
 
 export interface ToolTextResult {
@@ -40,13 +51,28 @@ export interface UploadDeps {
 class ForbiddenError extends Error {}
 class UnauthorizedError extends Error {}
 
-function requireAuthorizedPersona(): string {
+/**
+ * Resolves which persona directory this call may read from.
+ *
+ * The operator identity (`__operator__`) is not itself a persona and has no
+ * upload directory of its own — it must supply `target_persona_key`
+ * explicitly (god-mode: can target ANY persona's directory, no scope check).
+ * A regular persona identity always resolves to its OWN key regardless of
+ * what `target_persona_key` it passes — that field is silently ignored for
+ * non-operator callers so it can never be used to reach across personas.
+ */
+function requireAuthorizedPersona(targetPersonaKey: string | undefined): string {
   const identity = getCallerIdentity();
   if (!identity) {
     throw new UnauthorizedError("no authenticated caller identity");
   }
   if (identity.personaKey === "__operator__") {
-    return identity.personaKey; // operator bypass, mirrors ms-mcp's god-mode identity
+    if (!targetPersonaKey) {
+      throw new ForbiddenError(
+        "operator identity requires an explicit target_persona_key (no directory of its own)",
+      );
+    }
+    return targetPersonaKey;
   }
   if (!identity.personaKey || !canUpload(identity.personaKey)) {
     throw new ForbiddenError(`persona '${identity.personaKey}' is not authorized to upload`);
@@ -61,7 +87,7 @@ export async function handleUploadLocalFile(
   const startTime = Date.now();
   let personaKey: string;
   try {
-    personaKey = requireAuthorizedPersona();
+    personaKey = requireAuthorizedPersona(params.target_persona_key);
   } catch (error) {
     const status = error instanceof UnauthorizedError ? 401 : 403;
     return {

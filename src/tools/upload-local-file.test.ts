@@ -48,6 +48,10 @@ describe("handleUploadLocalFile", () => {
     return runWithIdentity({ personaKey: "ferdinand", sub: "pat:ferdinand" }, fn);
   }
 
+  function asOperator<T>(fn: () => Promise<T>): Promise<T> {
+    return runWithIdentity({ personaKey: "__operator__", sub: "__operator__" }, fn);
+  }
+
   it("returns 401-style error with no caller identity bound", async () => {
     const result = await handleUploadLocalFile(
       { file_name: "beleg.pdf", folder_path: "/Belege", confirm: true },
@@ -163,6 +167,54 @@ describe("handleUploadLocalFile", () => {
       ),
     );
     expect(uploadLocalFileToDrive).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects an operator call with no target_persona_key (no directory of its own)", async () => {
+    const result = await asOperator(() =>
+      handleUploadLocalFile(
+        { file_name: "beleg.pdf", folder_path: "/Belege", confirm: true },
+        deps(),
+      ),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/Forbidden/);
+  });
+
+  it("lets the operator identity target any persona's directory explicitly", async () => {
+    const result = await asOperator(() =>
+      handleUploadLocalFile(
+        {
+          file_name: "beleg.pdf",
+          folder_path: "/Belege",
+          confirm: true,
+          target_persona_key: "ferdinand",
+        },
+        deps(),
+      ),
+    );
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]?.text).toMatch(/uploaded successfully/);
+  });
+
+  it("ignores target_persona_key from a non-operator caller (cannot reach across personas)", async () => {
+    await mkdir(join(root, "conny"), { recursive: true });
+    await writeFile(join(root, "conny", "conny-only.pdf"), "conny's data");
+    // ferdinand tries to read conny's file by setting target_persona_key —
+    // must still resolve to ferdinand's own directory and fail (file not
+    // present there), never conny's.
+    const result = await asFerdinand(() =>
+      handleUploadLocalFile(
+        {
+          file_name: "conny-only.pdf",
+          folder_path: "/Belege",
+          confirm: true,
+          target_persona_key: "conny",
+        },
+        deps(),
+      ),
+    );
+    expect(result.isError).toBe(true);
+    expect(uploadLocalFileToDrive).not.toHaveBeenCalled();
   });
 
   it("refuses a symlink-escape file_name via the underlying safe-path check", async () => {

@@ -111,6 +111,10 @@ async function main(): Promise<void> {
           .optional()
           .describe("Keep the local file after a successful upload (default: delete it)."),
         graph_user_id: z.string().optional(),
+        target_persona_key: z
+          .string()
+          .optional()
+          .describe("Operator identity only: which persona's directory to read from."),
       },
       async (params) =>
         handleUploadLocalFile(params, {
