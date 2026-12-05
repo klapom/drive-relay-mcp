@@ -55,6 +55,32 @@ pnpm start               # or: systemd unit, see systemd/drive-relay-mcp.service
 `config/persona-scopes.json` is the fail-closed allowlist — a persona absent
 from this file gets `403 Forbidden` regardless of JWT validity.
 
+### OneDrive path lock (per identity)
+
+All identities upload into one OneDrive account, so a scope can restrict WHERE:
+
+```json
+{
+  "immoexpert": { "uploads": true, "driveAllow": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
+  "ferdinand":  { "uploads": true, "driveDeny":  ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] }
+}
+```
+
+- `driveAllow` (string[]): an upload whose destination (`folder_path` + file name) is outside these
+  drive-relative prefixes is refused (`[]` allows nothing). `driveDeny` (string[]): always refused.
+  Both optional; without them behaviour is unchanged. Both = intersection.
+- Matching: leading/trailing `/` ignored; prefix only on a segment boundary (`99_Forth` covers
+  `99_Forth/Belege/2027`, not `99_Forth2/x`); Unicode NFC; case-insensitive. `.`/`..` segments,
+  backslash, `:`, control characters and percent-encoded forms (`%2e%2e`, also double-encoded) are
+  refused before matching; every decoded reading must satisfy the policy.
+- A refusal returns `Forbidden: ... (drive path scope)` before the local file is opened, also for the
+  `confirm=false` preview, so the source file stays. The log line carries persona + tool only.
+- The operator identity (`__operator__`, legacy bearer token) is not path-locked, as in ms-mcp.
+- A malformed prefix aborts the start (the scope file is read once at boot: restart after a change).
+- The normalization core is a trimmed copy of `ms-mcp/src/auth/drive-path-policy.ts`; keep both in sync.
+- Not constrained here: `graph_user_id` (drive owner) is passed through as before; the lock applies
+  to the path inside whichever drive is addressed.
+
 ## Development
 
 ```bash

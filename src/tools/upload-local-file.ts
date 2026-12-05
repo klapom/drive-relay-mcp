@@ -1,10 +1,11 @@
 import { rm } from "node:fs/promises";
-import { canUpload } from "../auth/persona-scopes.js";
+import { canUpload, isUploadPathAllowed } from "../auth/persona-scopes.js";
 import { getCallerIdentity } from "../auth/request-identity.js";
 import { checkConfirmation, formatPreview } from "../utils/confirmation.js";
 import { formatFileSize } from "../utils/file-size.js";
 import {
   type ConflictBehavior,
+  joinFolderPath,
   resolveDrivePath,
   uploadLocalFileToDrive,
 } from "../utils/graph-upload.js";
@@ -106,6 +107,25 @@ export async function handleUploadLocalFile(
     const targetFileName = params.target_file_name
       ? assertSafeFileName(params.target_file_name)
       : params.file_name;
+
+    // H19a-F1b: path lock. Checked before the local file is opened (and long before
+    // the source could be deleted) and also for the confirm=false preview. The operator
+    // identity is the legacy god-mode token and is not path-locked (as in ms-mcp).
+    if (
+      getCallerIdentity()?.personaKey !== "__operator__" &&
+      !isUploadPathAllowed(personaKey, joinFolderPath(params.folder_path, targetFileName))
+    ) {
+      logger.warn({ personaKey, tool: TOOL_NAME }, "drive path denied");
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Forbidden: persona '${personaKey}' may not upload to this OneDrive location (drive path scope).`,
+          },
+        ],
+        isError: true,
+      };
+    }
 
     const safeFile = await openSafeLocalFile(deps.sharedUploadsRoot, personaKey, params.file_name);
 

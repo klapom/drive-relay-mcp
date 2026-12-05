@@ -49,7 +49,7 @@ export function resolveDrivePath(userId?: string): string {
   return `/users/${encodeURIComponent(userId.trim())}/drive`;
 }
 
-function joinFolderPath(folderPath: string, fileName: string): string {
+export function joinFolderPath(folderPath: string, fileName: string): string {
   const trimmed = folderPath.replace(/\/+$/, "");
   const withLead = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return `${withLead}/${fileName}`;
