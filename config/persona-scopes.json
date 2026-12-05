@@ -1,3 +1,20 @@
 {
-  "ferdinand": { "uploads": true }
+  "ferdinand": {
+    "uploads": true,
+    "driveDeny": [
+      "99_Forth",
+      "99_Herrieden",
+      "99_Wolfratshausen",
+      "99_Immobilien_alle"
+    ]
+  },
+  "immoexpert": {
+    "uploads": true,
+    "driveAllow": [
+      "99_Forth",
+      "99_Herrieden",
+      "99_Wolfratshausen",
+      "99_Immobilien_alle"
+    ]
+  }
 }
